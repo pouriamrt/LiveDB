@@ -167,9 +167,12 @@ async def fetch_openalex_latest(
     results = []
     seen = 0
 
-    async with httpx.AsyncClient(
-        headers={"User-Agent": "openalex-client/2.0"}
-    ) as client:
+    headers = {"User-Agent": "openalex-client/2.0"}
+    if config.OPENALEX_API_KEY:
+        # Header, not query param: httpx errors log the full URL
+        headers["Authorization"] = f"Bearer {config.OPENALEX_API_KEY}"
+
+    async with httpx.AsyncClient(headers=headers) as client:
         cursor = "*"
         while seen < max_records:
             params["cursor"] = cursor

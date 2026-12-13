@@ -29,6 +29,7 @@ class Config(BaseModel):
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY")
     OPENALEX_BASE: str = "https://api.openalex.org/works"
     OPENALEX_MAILTO: str = os.getenv("OPENALEX_MAILTO")
+    OPENALEX_API_KEY: str | None = os.getenv("OPENALEX_API_KEY")
     COMMON_HEADERS: dict[str, str] = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
