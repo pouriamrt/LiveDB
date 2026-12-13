@@ -24,7 +24,7 @@ class FilterMode(str, Enum):
     """How to filter fetched papers before analysis."""
 
     NONE = "none"  # Include all papers
-    PICOS = "picos"  # Use DistilBERT PICOS classifier
+    PICOS = "picos"  # Use the fine-tuned BERT PICOS classifier
     LLM = "llm"  # Use LLM with a user-provided description
 
 
@@ -184,7 +184,7 @@ async def fetch_papers(
 
 
 async def _filter_picos(papers: list[PaperMetadata]) -> list[PaperMetadata]:
-    """Filter papers using the DistilBERT PICOS classifier."""
+    """Filter papers using the fine-tuned BERT PICOS classifier."""
     from livedb.CheckAbsModel import check_abs_model_async
 
     filtered = []

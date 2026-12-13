@@ -15,9 +15,7 @@ from livedb.GetLatestPapers import (
     pubmed_efetch,
     try_fetch_pmc_fulltext_pdf,
 )
-from livedb.CheckAbsModel import check_abs_model_async
 from livedb.OpenAlexDownload import fetch_openalex_latest, download_pdf_async
-from dbs.IngestToDB import ingest_to_db_async
 from Config import config
 
 # --- optional: Windows async policy
@@ -80,9 +78,12 @@ async def fetch_openalex_task(
 
 @task(name="Classify Abstract", retries=0)
 async def classify_record_task(rec: Dict[str, Any]) -> Dict[str, Any]:
+    from livedb.CheckAbsModel import check_abs_model_async
+
     text = (rec.get("title") or "") + "\n" + (rec.get("abstract") or "")
     preds, confs = await check_abs_model_async(text)
-    final_pred = "no" if preds.get("S_AB_pred") == "no" else "yes"
+    # Predictions come back as one-item lists, one entry per input text
+    final_pred = "no" if preds["S_AB_pred"][0] == "no" else "yes"
     return {**rec, "final_pred": final_pred, **preds}
 
 
@@ -133,6 +134,8 @@ async def fetch_pmc_fulltext_task(rec: Dict[str, Any]) -> Dict[str, Any]:
 
 @task(name="Ingest to DB", retries=2, retry_delay_seconds=30, timeout_seconds=3600)
 async def ingest_task(recs: List[Dict[str, Any]]) -> int:
+    from dbs.IngestToDB import ingest_to_db_async
+
     await ingest_to_db_async(recs)
     return len(recs)
 
@@ -148,6 +151,10 @@ async def livedb_flow(
     max_records: int = 10,
 ):
     log.info("Starting LiveDB ETL")
+
+    # Only the ETL needs these; import now so a missing model or DB fails before fetching
+    import dbs.IngestToDB  # noqa: F401
+    import livedb.CheckAbsModel  # noqa: F401
 
     # Kick off OA + PubMed concurrently
     oa_fut = fetch_openalex_task(query, start_day, days_back, max_records)
@@ -239,7 +246,7 @@ if __name__ == "__main__":
 
         console.print(
             Panel(
-                "[1] PICOS model — filter using DistilBERT classifier\n"
+                "[1] PICOS model — filter using the fine-tuned BERT classifier\n"
                 "[2] LLM filter — describe which papers to include\n"
                 "[3] None — include all papers",
                 title="Abstract Filtering",

@@ -39,7 +39,7 @@ class MultiHeadClassifier(nn.Module):
         out = self.encoder(
             input_ids=input_ids, attention_mask=attention_mask
         ).last_hidden_state
-        cls = self.dropout(out[:, 0, :])  # [CLS]-like first token for DistilBERT
+        cls = self.dropout(out[:, 0, :])  # [CLS] token
         logits = [head(cls) for head in self.heads]
         if labels is not None:
             loss_fct = nn.CrossEntropyLoss()
@@ -54,6 +54,11 @@ class MultiHeadClassifier(nn.Module):
 
 # ----- reload -----
 LOAD_DIR = config.MODEL_DIR
+if not os.path.isfile(os.path.join(LOAD_DIR, "classifier_heads.pt")):
+    raise FileNotFoundError(
+        f"PICOS classifier weights not found in {LOAD_DIR}. See 'Classifier weights' "
+        "in README.md, or run Gap Analysis with the LLM filter or no filter."
+    )
 tokenizer = AutoTokenizer.from_pretrained(LOAD_DIR)
 base_model_name = LOAD_DIR
 
