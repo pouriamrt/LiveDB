@@ -43,7 +43,7 @@ OpenAlex API → PubMed ESearch/EFetch → PICOS Classifier → PDF Download →
 
 1. **OpenAlexDownload.py**: Async OpenAlex client with cursor pagination; resilient PDF downloader (direct HTTP → Playwright+stealth fallback for JS-gated/Cloudflare sites)
 2. **GetLatestPapers.py**: PubMed/PMC helpers — ESearch, EFetch (Medline XML), FTP tar.gz extraction, BioC XML→PDF conversion
-3. **CheckAbsModel.py**: Multi-head DistilBERT classifier with 5 PICOS task heads (P_AB, I_AB, C_AB, O_AB, S_AB). Decision: `final_pred="no"` iff `S_AB_pred=="no"`
+3. **CheckAbsModel.py**: Multi-head BERT classifier with 5 PICOS task heads (P_AB, I_AB, C_AB, O_AB, S_AB). Decision: `final_pred="no"` iff `S_AB_pred=="no"`
 4. **utils.py**: ReportLab PDF generation from text
 
 ### Database Layer (`dbs/`)
@@ -79,7 +79,7 @@ Pydantic settings loaded from `.env`. Key groups: NCBI credentials, OpenAlex mai
 - Python 3.12+ (3.13 in `.python-version`)
 - Async HTTP: httpx (http2), aiohttp
 - Browser automation: Playwright + playwright-stealth
-- ML: PyTorch + Transformers (DistilBERT)
+- ML: PyTorch + Transformers (BERT)
 - Database: PostgreSQL + pgvector, psycopg3, SQLModel
 - Agent framework: Agno (Knowledge, Teams, AgentOS)
 - Orchestration: Prefect

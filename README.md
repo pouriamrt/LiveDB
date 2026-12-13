@@ -1,6 +1,10 @@
 # LiveDB — Continuous Literature Ingestion, Gap Analysis, and Multi-Agent Research Assistant
 
-A production-ready async pipeline that **discovers the latest biomedical papers**, **classifies abstracts for PICOS-style eligibility**, **acquires legal full-text**, **ingests into a pgvector-backed knowledge base**, **identifies research gaps via LLM-powered analysis**, and **exposes a multi-agent research assistant** (Knowledge / SQL / Reasoning / General / Gap Analysis) coordinated via Agno Team/AgentOS.
+An end-to-end async pipeline that **discovers the latest biomedical papers**, **classifies abstracts for PICOS-style eligibility**, **downloads open-access full text**, **ingests into a pgvector-backed knowledge base**, **identifies research gaps via LLM-powered analysis**, and **exposes a multi-agent research assistant** (Knowledge / SQL / Reasoning / General / Gap Analysis) coordinated via Agno Team/AgentOS.
+
+![Gap analysis dashboard for the question "Sports effect on Dementia in older adults": 94 papers grouped into 11 themes, with charts and filterable gap cards](assets/gap-dashboard.png)
+
+*Gap analysis output for one question: 94 papers, 11 themes, and the papers cited as evidence for each gap.*
 
 ---
 
@@ -47,7 +51,7 @@ It also includes a standalone **Gap Analysis** pipeline that takes a natural lan
 
 It is designed to be:
 - **Asynchronous & resilient** (httpx, asyncio, tenacity retries; bounded concurrency for downloads)
-- **Legally compliant** (Open Access first; BioC fallback; PMC OA FTP for licensed content)
+- **Open Access focused** (OpenAlex OA filter; PMC OA FTP; BioC fallback)
 - **RAG-ready** (semantic chunking; reference removal; pgvector hybrid search)
 - **Operable** (Prefect orchestration, structured logging, configurable concurrency)
 - **Agentic** (specialist agents + coordinator for interactive post-indexing querying)
@@ -59,7 +63,7 @@ It is designed to be:
 
 - **Multi‑source discovery**
   - **OpenAlex**: newest articles by `publication_date` (filters for OA & language).
-  - **PubMed + PMC**: PMID discovery + legal full‑text via PMC OA utilities.
+  - **PubMed + PMC**: PMID discovery + open-access full text via PMC OA utilities.
 - **Abstract triage**
   - Multi‑task classifier (`P_AB`, `I_AB`, `C_AB`, `O_AB`, `S_AB`) → `yes/maybe/no`.
   - Simple rule for `final_pred`: if `S_AB_pred == "no"` then `final_pred = "no"` else `"yes"` (customizable).
@@ -132,7 +136,7 @@ It is designed to be:
    - `final_pred` policy is currently simple and can be replaced with your inclusion logic.
 
 3. **Acquisition**
-   - **OpenAlex**: try `oa_pdf` with headers, fall back to **Playwright** with stealth when needed (handles CF/JS‑gated flows).
+   - **OpenAlex**: try `oa_pdf` with headers, fall back to a **Playwright** browser for open-access PDFs that plain HTTP cannot fetch.
    - **PMC**: OA FTP packages (`.tar.gz`) are downloaded and **extracted to PDFs**; if not available, fetch **BioC** XML and render to PDF text.
 
 4. **Ingestion**
@@ -206,7 +210,7 @@ curl http://localhost:7777/gap-analysis/{report_id}
 | `GAP_LLM_CONCURRENCY` | 5 | Max concurrent LLM calls |
 | `GAP_DEFAULT_SCOPE` | 100 | Default number of papers to analyze |
 | `GAP_DEFAULT_DAYS` | 180 | Default lookback window in days |
-| `GAP_REPORTS_DB_URL` | same as `PGVECTOR_CONTENTS_URL` | Postgres URL for gap reports storage |
+| `GAP_REPORTS_DB_URL` | same as `SQL_DATABASE_URL` | Postgres URL for gap reports storage |
 
 ---
 
@@ -249,8 +253,8 @@ main.py                  # Prefect flow: ETL [1], Agent [2], Gap Analysis [3]
 
 ### Prerequisites
 
-- **Python**: 3.13 (as per `.python-version`)
-- **Postgres** with **pgvector** extension enabled
+- **Python**: 3.13 (as per `.python-version`) and [uv](https://docs.astral.sh/uv/)
+- **Postgres** with **pgvector** extension enabled (ETL and agents only; CLI gap analysis runs without a database)
 - **Node‑less Playwright Python** runtime requirements (Chromium is auto‑managed by Playwright)
 - **System packages** commonly needed for playwright & reportlab (varies by OS)
 
@@ -273,6 +277,8 @@ NCBI_API_KEY=
 
 # OpenAlex
 OPENALEX_MAILTO=you@example.com
+# Free key: https://openalex.org/settings/api-key (searches without one are often refused with HTTP 429)
+OPENALEX_API_KEY=
 
 # PMC FTP (optional if anonymous)
 FTP_USER=anonymous
@@ -289,6 +295,11 @@ PGVECTOR_URL=postgresql+psycopg://user:pass@host:5432/dbname
 PGVECTOR_TABLE=knowledge_vectors
 PGVECTOR_CONTENTS_URL=postgresql+psycopg://user:pass@host:5432/dbname
 PGVECTOR_CONTENTS_TABLE=knowledge_contents
+
+# Agent server only
+PGVECTOR_MEMORY_URL=postgresql+psycopg://user:pass@host:5432/dbname
+PGVECTOR_MEMORY_TABLE=agent_memory
+SQL_DATABASE_URL=postgresql://user:pass@host:5432/dbname
 ```
 
 > The `Config.py` sets sensible defaults (e.g., API endpoints, headers, paths). Adjust the table names to match your schema.
@@ -296,24 +307,18 @@ PGVECTOR_CONTENTS_TABLE=knowledge_contents
 ### Install
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-python -m pip install --upgrade pip
-
-# Core deps (pin versions as needed)
-pip install httpx[http2] tenacity arrow lxml aiofiles aioftp pandas loguru pydantic python-dotenv \
-            reportlab tqdm prefect playwright playwright-stealth torch transformers \
-            agno pgvector psycopg[binary] sqlalchemy \
-            openai hdbscan umap-learn scikit-learn jinja2
-
-# Install browser binaries for Playwright
-python -m playwright install chromium
+uv sync
+uv run playwright install chromium   # ETL only
 ```
+
+### Classifier weights
+
+The ETL pipeline and the PICOS filter in gap analysis need the fine-tuned BERT classifier in `models/saved_multitask_model/`. The weights are not in this repository. Without them you can still run gap analysis with filter mode `[2]` (LLM filter) or `[3]` (no filter). On the API, send `"filter_mode": "llm"` or `"none"`; the default is `"picos"`.
 
 ### Run
 
 ```bash
-python main.py
+uv run main.py
 # [1] ETL Pipeline — fetch, triage, download, and ingest papers
 # [2] AI Agent    — start FastAPI + AgentOS on http://localhost:7777
 # [3] Gap Analysis — identify research gaps from a natural language question
@@ -363,7 +368,7 @@ You can override via `.env` or environment variables.
 
 ### Full‑text Acquisition
 - `download_pdf_async` first tries HTTP (HEAD/GET) with realistic headers & referer
-- On `401/403` or non‑PDF responses: **Playwright (Chromium) + Stealth** fallback to handle bot mitigations
+- On `401/403` or non‑PDF responses: **Playwright (Chromium, with playwright-stealth)** browser fallback for open-access PDFs
 - PMC path tries legal OA routes and licenses; BioC produces a text PDF via `ReportLab`
 
 ### Chunking & Ingestion
@@ -508,7 +513,7 @@ This project is licensed under the **MIT License**.
 - **NCBI E‑utils / PubMed / PMC OA** — programmatic biomedical literature access
 - **Agno** — abstraction layer for: Postgres-backed knowledge, pgvector hybrid search, agent memory, and team orchestration
 - **pgvector** — high‑dimensional vector similarity for Postgres
-- **Playwright** and **playwright‑stealth** — browser automation for bot‑gated flows
+- **Playwright** and **playwright‑stealth** — browser fallback for downloading open-access PDFs
 - **ReportLab** — PDF generation for BioC text fallback and gap analysis reports
 - **HDBSCAN** — density-based clustering for thematic grouping
 - **UMAP** — dimensionality reduction for embedding-based clustering
